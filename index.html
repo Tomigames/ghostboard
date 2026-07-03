@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- CUSTOMIZE: Change the title to your name and purpose -->
+<title>Ghostboard — Tomi's Job Hunt</title>
+<style>
+  /* CUSTOMIZE COLORS: Update these hex codes to change the color scheme */
+  :root {
+    --bg: #0d1117;          /* Main background color */
+    --card: #161b22;        /* Card/container background */
+    --border: #2d333b;      /* Border color */
+    --text: #e6edf3;        /* Main text color */
+    --muted: #8b949e;       /* Secondary/muted text color */
+    --applied: #58a6ff;     /* "Applied" card color */
+    --ghosted: #b48ef0;     /* "Ghosted" card color */
+    --rejected: #f85149;    /* "Rejected" card color */
+    --ok: #3fb950;          /* Okay/success color (reserved for future use) */
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+  }
+  header { text-align: center; margin-bottom: 2.5rem; }
+  h1 { font-size: 2.4rem; letter-spacing: 1px; }
+  h1 .ghost { display: inline-block; animation: floaty 3s ease-in-out infinite; }
+  @keyframes floaty {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-8px); }
+  }
+  header p { color: var(--muted); margin-top: .5rem; }
+
+  /* CUSTOMIZE LAYOUT: Adjust card grid sizing */
+  .cards {
+    display: grid;
+    /* Change minmax(220px, 1fr) to adjust card width: increase 220px for wider cards */
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.25rem;
+    width: 100%;
+    max-width: 900px;  /* CUSTOMIZE: max-width controls overall dashboard width */
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1.75rem 1.25rem;
+    text-align: center;
+    transition: transform .15s ease;
+  }
+  .card:hover { transform: translateY(-3px); }
+  .card .icon  { font-size: 2rem; }
+  .card .num   { font-size: 3.4rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .card .label { color: var(--muted); text-transform: uppercase; letter-spacing: 2px; font-size: .8rem; margin-top: .25rem; }
+  .card.applied  .num { color: var(--applied); }
+  .card.ghosted  .num { color: var(--ghosted); }
+  .card.rejected .num { color: var(--rejected); }
+
+  .extras {
+    display: flex;
+    gap: 2.5rem;
+    margin-top: 2.25rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .extra { text-align: center; }
+  .extra .val { font-size: 1.6rem; font-weight: 600; }
+  .extra .lbl { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: 1px; }
+
+  footer { margin-top: auto; padding-top: 2.5rem; color: var(--muted); font-size: .85rem; text-align: center; }
+  #status { margin-top: 1.5rem; color: var(--muted); font-size: .9rem; text-align: center; max-width: 600px; }
+  #status.error { color: var(--rejected); }
+</style>
+</head>
+<body>
+
+<!-- CUSTOMIZE: Update the header title and subtitle -->
+<header>
+  <h1><span class="ghost">👻</span> Ghostboard</h1>
+  <!-- CUSTOMIZE: Change the subtitle to your preference -->
+  <p>Tomi's job hunt, by the numbers</p>
+</header>
+
+<div class="cards">
+  <div class="card applied">
+    <div class="icon">📨</div>
+    <div class="num" id="applied">–</div>
+    <div class="label">Applied</div>
+  </div>
+  <div class="card ghosted">
+    <div class="icon">👻</div>
+    <div class="num" id="ghosted">–</div>
+    <div class="label">Ghosted</div>
+  </div>
+  <div class="card rejected">
+    <div class="icon">❌</div>
+    <div class="num" id="rejected">–</div>
+    <div class="label">Rejected</div>
+  </div>
+</div>
+
+<div class="extras">
+  <div class="extra">
+    <div class="val" id="ghost-rate">–</div>
+    <div class="lbl">Ghost rate</div>
+  </div>
+  <div class="extra">
+    <div class="val" id="pending">–</div>
+    <div class="lbl">Still waiting</div>
+  </div>
+</div>
+
+<div id="status">Loading…</div>
+
+<!-- CUSTOMIZE: Update the footer message if desired -->
+<footer>Data lives in a Google Sheet · refreshes every 10 minutes</footer>
+
+<script>
+/* ========================== CONFIGURE ME ================================
+ * IMPORTANT: The Google Sheet MUST be shared:
+ * Share → General access → "Anyone with the link" (Viewer role)
+ *
+ * RANGE covers label column (A) and count column (B). Rows are matched
+ * by label (case-insensitive), so reordering is fine — just keep rows
+ * inside the specified range.
+ *
+ * Find these values:
+ * - SHEET_ID: From URL: docs.google.com/spreadsheets/d/{SHEET_ID}/edit
+ * - SHEET_GID: From URL: #gid={SHEET_GID} or ?gid={SHEET_GID}
+ * - RANGE: Cell range with your labels and counts (e.g., A7:B10)
+ * ======================================================================== */
+
+// CUSTOMIZE: Your Google Sheet ID (long string after /d/ in the sheet URL)
+const SHEET_ID = "1cA7CL5UyMC4s_CGF_o-0XoulG-fMm50OHoR_GFCs8xQ";
+
+// CUSTOMIZE: The sheet tab ID (gid parameter in the URL)
+const SHEET_GID = "575119873";
+
+// CUSTOMIZE: Cell range containing labels (col A) and counts (col B)
+// Expected labels: "Applied", "Ghosted", "Rejected", optionally "In Progress"
+const RANGE     = "A7:B10";
+
+// CUSTOMIZE: How often to refresh data from the sheet (in minutes)
+const REFRESH_MINUTES = 10;
+
+// Shorthand for getting elements by ID
+const $ = id => document.getElementById(id);
+
+/* Fetch data from Google Sheets using JSONP (not fetch).
+ * JSONP bypasses CORS, so this works as a local file, on localhost,
+ * and on deployed sites. */
+function fetchSheet() {
+  return new Promise((resolve, reject) => {
+    const cb = "__ghostboard" + Math.random().toString(36).slice(2);
+    const script = document.createElement("script");
+    const timer = setTimeout(
+      () => fail(new Error("no response — is the sheet shared as \"Anyone with the link\"?")),
+      10000);
+    function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
+    function fail(err) { cleanup(); reject(err); }
+    window[cb] = payload => { cleanup(); resolve(payload); };
+    script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq` +
+                 `?gid=${SHEET_GID}&range=${RANGE}` +
+                 `&tqx=out:json;responseHandler:${cb}&_=${Date.now()}`;
+    script.onerror = () => fail(new Error("network error reaching Google"));
+    document.head.appendChild(script);
+  });
+}
+
+// Smoothly animate a number from current to target value
+function animateNumber(el, target) {
+  // If page is hidden, set value immediately (requestAnimationFrame won't fire)
+  if (document.hidden) { el.textContent = target; return; }
+  const start = parseInt(el.textContent, 10) || 0;
+  const dur = 800; // animation duration in milliseconds
+  const t0 = performance.now();
+  function tick(t) {
+    const p = Math.min((t - t0) / dur, 1);
+    const eased = 1 - Math.pow(1 - p, 3); // cubic easing for smooth animation
+    el.textContent = Math.round(start + (target - start) * eased);
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+// Main function: fetch data from Google Sheet and update display
+async function load() {
+  const status = $("status");
+  try {
+    // Fetch the sheet data via JSONP
+    const payload = await fetchSheet();
+
+    // Parse rows into a label → count map (case-insensitive)
+    const counts = {};
+    for (const row of (payload.table && payload.table.rows) || []) {
+      const label = row.c && row.c[0] && row.c[0].v;
+      const cell  = row.c && row.c[1];
+      if (typeof label !== "string" || !cell) continue;
+      counts[label.trim().toLowerCase()] = Number(cell.v);
+    }
+
+    // Extract the three required values
+    const applied  = counts["applied"];
+    const ghosted  = counts["ghosted"];
+    const rejected = counts["rejected"];
+
+    // Error if any required row is missing
+    if ([applied, ghosted, rejected].some(n => n === undefined || Number.isNaN(n)))
+      throw new Error("couldn't find the Applied/Ghosted/Rejected rows in " + RANGE);
+
+    // Animate the three main numbers
+    animateNumber($("applied"),  applied);
+    animateNumber($("ghosted"),  ghosted);
+    animateNumber($("rejected"), rejected);
+
+    // Calculate ghost rate percentage (% of applications that got no response)
+    $("ghost-rate").textContent = applied > 0
+      ? Math.round((ghosted / applied) * 100) + "%" : "–";
+
+    // "Pending" is either from sheet or calculated (applied - ghosted - rejected)
+    const pending = counts["in progress"];
+    $("pending").textContent = pending !== undefined && !Number.isNaN(pending)
+      ? pending
+      : Math.max(applied - ghosted - rejected, 0);
+
+    // Show success status
+    status.className = "";
+    status.textContent = "Updated " + new Date().toLocaleTimeString();
+  } catch (err) {
+    // Show error status if something went wrong
+    status.className = "error";
+    status.textContent = "Couldn't load the sheet — " + err.message;
+  }
+}
+
+// Load data immediately on page load
+load();
+
+// Refresh data periodically (converts REFRESH_MINUTES to milliseconds)
+setInterval(load, REFRESH_MINUTES * 60 * 1000);
+</script>
+
+</body>
+</html>
