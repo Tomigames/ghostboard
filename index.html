@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- CUSTOMIZE: Change the title to your name and purpose -->
-<title>Ghostboard — Tomi's Job Hunt</title>
+<title>👻 Ghostboard | Tomás' Job Hunt</title>
 <style>
   /* CUSTOMIZE COLORS: Update these hex codes to change the color scheme */
   :root {
@@ -74,6 +74,41 @@
   .extra .val { font-size: 1.6rem; font-weight: 600; }
   .extra .lbl { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: 1px; }
 
+  /* Activity metric, deliberately set apart from the pipeline tiles above */
+  .activity {
+    margin-top: 2.5rem;
+    padding-top: 2.25rem;
+    border-top: 1px solid var(--border);
+    width: 100%;
+    max-width: 900px;
+    text-align: center;
+  }
+  .activity .icon { font-size: 1.8rem; }
+  .activity .num  { font-size: 2.4rem; font-weight: 700; color: var(--applied); font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .activity .lbl  { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: 2px; margin-top: .25rem; }
+
+  /* Methodology disclosure */
+  .methodology {
+    margin-top: 2rem;
+    width: 100%;
+    max-width: 640px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 1rem 1.5rem;
+  }
+  .methodology summary {
+    cursor: pointer;
+    color: var(--text);
+    font-weight: 600;
+    letter-spacing: .5px;
+  }
+  .methodology[open] summary { margin-bottom: .75rem; }
+  .methodology ul { margin: 0 0 .75rem 1.1rem; }
+  .methodology li { color: var(--muted); font-size: .9rem; line-height: 1.55; margin-bottom: .4rem; }
+  .methodology li strong { color: var(--text); }
+  .methodology p { color: var(--muted); font-size: .9rem; line-height: 1.55; }
+
   footer { margin-top: auto; padding-top: 2.5rem; color: var(--muted); font-size: .85rem; text-align: center; }
   #status { margin-top: 1.5rem; color: var(--muted); font-size: .9rem; text-align: center; max-width: 600px; }
   #status.error { color: var(--rejected); }
@@ -81,11 +116,9 @@
 </head>
 <body>
 
-<!-- CUSTOMIZE: Update the header title and subtitle -->
+<!-- CUSTOMIZE: Update the header title -->
 <header>
-  <h1><span class="ghost">👻</span> Ghostboard</h1>
-  <!-- CUSTOMIZE: Change the subtitle to your preference -->
-  <p>Tomi's job hunt, by the numbers</p>
+  <h1><span class="ghost">👻</span> Ghostboard | Tomás' Job Hunt</h1>
 </header>
 
 <div class="cards">
@@ -109,13 +142,30 @@
 <div class="extras">
   <div class="extra">
     <div class="val" id="ghost-rate">–</div>
-    <div class="lbl">Ghost rate</div>
-  </div>
-  <div class="extra">
-    <div class="val" id="pending">–</div>
-    <div class="lbl">Still waiting</div>
+    <div class="lbl">Ghost rate (of resolved)</div>
   </div>
 </div>
+
+<!-- Activity metric: overlaps the status counts on purpose, kept apart so the
+     four tiles above aren't read as a sum. -->
+<div class="activity">
+  <div class="icon">📤</div>
+  <div class="num" id="applied-14d">–</div>
+  <div class="lbl">Applied · last 14 days</div>
+</div>
+
+<!-- Methodology: how each number is defined -->
+<details class="methodology">
+  <summary>How these are counted</summary>
+  <ul>
+    <li><strong>Applied</strong> is every row in the sheet, one row per application.</li>
+    <li><strong>Rejected</strong> is an explicit no, by email, portal status change, or a recruiter saying so directly.</li>
+    <li><strong>Ghosted</strong> is an application still marked Submitted with no response for 14 or more days. Two weeks is the cutoff because most real processes make contact inside that window.</li>
+    <li><strong>Applied, last 14 days</strong> counts every application submitted recently, regardless of its current status. It overlaps with the other counts on purpose. It measures activity, not pipeline.</li>
+    <li><strong>Ghost rate</strong> is ghosted divided by applications that have resolved. The ones still inside the two-week window are excluded, since they haven't had a chance to ghost yet.</li>
+  </ul>
+  <p>Ghosted does not mean closed. Some of them come back. It means nobody has said anything in two weeks.</p>
+</details>
 
 <div id="status">Loading…</div>
 
@@ -128,7 +178,7 @@
  * Share → General access → "Anyone with the link" (Viewer role)
  *
  * RANGE covers label column (A) and count column (B). Rows are matched
- * by label (case-insensitive), so reordering is fine — just keep rows
+ * by label (case-insensitive), so reordering is fine, just keep rows
  * inside the specified range.
  *
  * Find these values:
@@ -144,7 +194,7 @@ const SHEET_ID = "1cA7CL5UyMC4s_CGF_o-0XoulG-fMm50OHoR_GFCs8xQ";
 const SHEET_GID = "575119873";
 
 // CUSTOMIZE: Cell range containing labels (col A) and counts (col B)
-// Expected labels: "Applied", "Ghosted", "Rejected", optionally "In Progress"
+// Expected labels: "Applied", "Ghosted", "Rejected", "Applied (Last 14 Days)"
 const RANGE     = "A7:B10";
 
 // CUSTOMIZE: How often to refresh data from the sheet (in minutes)
@@ -161,7 +211,7 @@ function fetchSheet() {
     const cb = "__ghostboard" + Math.random().toString(36).slice(2);
     const script = document.createElement("script");
     const timer = setTimeout(
-      () => fail(new Error("no response — is the sheet shared as \"Anyone with the link\"?")),
+      () => fail(new Error("no response. Is the sheet shared as \"Anyone with the link\"?")),
       10000);
     function cleanup() { clearTimeout(timer); delete window[cb]; script.remove(); }
     function fail(err) { cleanup(); reject(err); }
@@ -220,15 +270,17 @@ async function load() {
     animateNumber($("ghosted"),  ghosted);
     animateNumber($("rejected"), rejected);
 
-    // Calculate ghost rate percentage (% of applications that got no response)
-    $("ghost-rate").textContent = applied > 0
-      ? Math.round((ghosted / applied) * 100) + "%" : "–";
+    // Ghost rate over *resolved* applications only (ghosted + rejected).
+    // Applications still inside the 14-day response window are excluded;
+    // they haven't had the chance to ghost yet, so counting them flatters the rate.
+    const resolved = ghosted + rejected;
+    $("ghost-rate").textContent = resolved > 0
+      ? Math.round((ghosted / resolved) * 100) + "%" : "–";
 
-    // "Pending" is either from sheet or calculated (applied - ghosted - rejected)
-    const pending = counts["in progress"];
-    $("pending").textContent = pending !== undefined && !Number.isNaN(pending)
-      ? pending
-      : Math.max(applied - ghosted - rejected, 0);
+    // Activity metric: applications submitted in the last 14 days (any status).
+    const applied14d = counts["applied (last 14 days)"];
+    $("applied-14d").textContent =
+      applied14d !== undefined && !Number.isNaN(applied14d) ? applied14d : "–";
 
     // Show success status
     status.className = "";
@@ -236,7 +288,7 @@ async function load() {
   } catch (err) {
     // Show error status if something went wrong
     status.className = "error";
-    status.textContent = "Couldn't load the sheet — " + err.message;
+    status.textContent = "Couldn't load the sheet: " + err.message;
   }
 }
 
